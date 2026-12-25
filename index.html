@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cifra Viva</title>
+<meta name="theme-color" content="#12100e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icones/192.png">
+<link rel="apple-touch-icon" href="icones/192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="lista">
+  <header><h1>Cifra Viva</h1><button id="nova" class="forte">Nova música</button></header>
+  <input id="busca" type="search" placeholder="Buscar música ou artista" aria-label="Buscar">
+  <ul id="musicas"></ul>
+  <footer><button id="exportar">Salvar cópia</button><button id="importar">Restaurar cópia</button><input id="arquivo" type="file" accept=".json,application/json" hidden></footer>
+</main>
+<form id="editor" hidden>
+  <header><button type="button" id="cancelar">Cancelar</button><button class="forte">Salvar</button></header>
+  <label>Música<input id="titulo" required autocomplete="off"></label>
+  <label>Artista<input id="artista" autocomplete="off"></label>
+  <label>Cifra<textarea id="texto" required spellcheck="false" autocapitalize="off" placeholder="Cole aqui a cifra completa, com os acordes acima da letra"></textarea></label>
+  <button type="button" id="excluir">Excluir música</button>
+</form>
+<section id="palco" hidden>
+  <header>
+    <button id="voltar">Voltar</button>
+    <div id="nome"></div>
+    <button id="editar">Editar</button>
+  </header>
+  <div id="folha"></div>
+  <button id="retomar" hidden>Voltar ao verso atual</button>
+  <nav>
+    <div><button id="menor" aria-label="Diminuir letra">A−</button><button id="maior" aria-label="Aumentar letra">A+</button></div>
+    <button id="ouvir" class="forte">Cantar</button>
+    <div><button id="desce" aria-label="Descer meio tom">−½</button><span id="tom">0</span><button id="sobe" aria-label="Subir meio tom">+½</button></div>
+    <p id="aviso" role="status"></p>
+  </nav>
+</section>
+<script src="lib/vosk.js" defer></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
