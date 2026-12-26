@@ -1,5 +1,5 @@
 // Guarda o aplicativo no aparelho para funcionar sem internet. Troque a versão a cada publicação.
-const APP = 'cifra-viva-app-1', MODELO = 'cifra-viva-modelo-1';
+const APP = 'cifra-viva-app-2', MODELO = 'cifra-viva-modelo-1';
 const ARQUIVOS = ['./', 'estilo.css', 'manifest.json', 'lib/vosk.js', 'icones/192.png', 'icones/512.png',
   'src/app.js', 'src/cifra.js', 'src/seguidor.js', 'src/tom.js', 'src/voz.js'];
 self.addEventListener('install', (e) => e.waitUntil(
@@ -9,5 +9,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 self.addEventListener('fetch', (e) => {
-  if (e.request.method === 'GET') e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r ?? fetch(e.request)));
+  const { request: r } = e;
+  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  e.respondWith(caches.match(r.mode === 'navigate' ? './' : r, { ignoreSearch: true }).then((c) => c ?? fetch(r)));
 });

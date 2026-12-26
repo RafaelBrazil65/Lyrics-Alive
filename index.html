@@ -14,14 +14,17 @@
 <main id="lista">
   <header><h1>Cifra Viva</h1><button id="nova" class="forte">Nova música</button></header>
   <input id="busca" type="search" placeholder="Buscar música ou artista" aria-label="Buscar">
+  <p id="estado" role="status"></p>
   <ul id="musicas"></ul>
   <footer><button id="exportar">Salvar cópia</button><button id="importar">Restaurar cópia</button><input id="arquivo" type="file" accept=".json,application/json" hidden></footer>
+  <p id="instalar" hidden></p>
 </main>
 <form id="editor" hidden>
   <header><button type="button" id="cancelar">Cancelar</button><button class="forte">Salvar</button></header>
   <label>Música<input id="titulo" required autocomplete="off"></label>
   <label>Artista<input id="artista" autocomplete="off"></label>
   <label>Cifra<textarea id="texto" required spellcheck="false" autocapitalize="off" placeholder="Cole aqui a cifra completa, com os acordes acima da letra"></textarea></label>
+  <p id="erro" role="alert"></p>
   <button type="button" id="excluir">Excluir música</button>
 </form>
 <section id="palco" hidden>

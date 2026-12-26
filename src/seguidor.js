@@ -19,6 +19,8 @@ const peso = (p) => (p.length <= 2 ? 0.4 : p.length === 3 ? 0.7 : 1);
 export class Seguidor {
   constructor(palavras) {
     this.letra = palavras.map((p) => p.norma);
+    this.unicas = [...new Set(this.letra)];
+    this.memoria = new Map();
     this.irPara(-1);
   }
 
@@ -27,14 +29,26 @@ export class Seguidor {
     this.ouvidas = [];
   }
 
+  // Semelhança de uma palavra ouvida com cada palavra da letra, calculada uma vez só.
+  #notas(ouvida) {
+    let notas = this.memoria.get(ouvida);
+    if (!notas) {
+      const porPalavra = new Map(this.unicas.map((u) => [u, semelhanca(ouvida, u)]));
+      notas = this.letra.map((l) => porPalavra.get(l));
+      this.memoria.set(ouvida, notas);
+    }
+    return notas;
+  }
+
   // Alinha o trecho ouvido terminando em `fim`; devolve a fração reconhecida e os acertos.
   #pontuar(fim, trecho) {
     let i = fim, total = 0, soma = 0, acertos = 0;
     for (let k = trecho.length - 1; k >= 0; k--) {
       const w = peso(trecho[k]);
+      const notas = this.#notas(trecho[k]);
       total += w;
       for (let salto = 0; salto <= 2 && i - salto >= 0; salto++) {
-        const s = semelhanca(trecho[k], this.letra[i - salto]);
+        const s = notas[i - salto];
         if (s >= 0.7) {
           soma += w * s - salto * 0.15;
           acertos++;
@@ -57,10 +71,10 @@ export class Seguidor {
   }
 
   #avancar() {
-    const ultima = this.ouvidas.at(-1);
+    const ultima = this.#notas(this.ouvidas.at(-1));
     let perto = null, longe = null;
     for (let i = 0; i < this.letra.length; i++) {
-      if (semelhanca(ultima, this.letra[i]) < 0.7) continue;
+      if (ultima[i] < 0.7) continue;
       const d = i - this.posicao;
       if (d > 0 && d <= PERTO) {
         // Quanto mais longe, mais palavras seguidas são exigidas.
@@ -85,25 +99,40 @@ export class Seguidor {
 export class Acompanhante {
   constructor(palavras) {
     this.seguidor = new Seguidor(palavras);
-    this.lidas = 0;
-    this.#fixar(0);
+    this.encerrar();
   }
   get posicao() { return this.seguidor.posicao; }
+  #estado() { return { posicao: this.seguidor.posicao, ouvidas: this.seguidor.ouvidas }; }
+  // Guarda o estado após cada palavra da frase, para refazer só o que o parcial mudou.
   #fixar(pular) {
-    this.base = { posicao: this.seguidor.posicao, ouvidas: this.seguidor.ouvidas };
+    this.frase = [];
+    this.estados = [this.#estado()];
     this.pular = pular;
   }
   parcial(texto) {
-    const p = texto.replaceAll('[unk]', ' ').split(/\s+/).filter(Boolean);
-    this.lidas = p.length;
-    Object.assign(this.seguidor, this.base);
-    return this.seguidor.ouvir(p.slice(this.pular).join(' '));
+    const todas = texto.replaceAll('[unk]', ' ').split(/\s+/).filter(Boolean);
+    this.lidas = todas.length;
+    const nova = todas.slice(this.pular);
+    let igual = 0;
+    while (igual < nova.length && nova[igual] === this.frase[igual]) igual++;
+    this.estados.length = igual + 1;
+    Object.assign(this.seguidor, this.estados[igual]);
+    for (const p of nova.slice(igual)) {
+      this.seguidor.ouvir(p);
+      this.estados.push(this.#estado());
+    }
+    this.frase = nova;
+    return this.posicao;
   }
   final(texto) {
     this.parcial(texto);
+    this.encerrar();
+    return this.posicao;
+  }
+  // Fim da frase ou da escuta: a posição atual passa a ser o ponto de partida.
+  encerrar() {
     this.lidas = 0;
     this.#fixar(0);
-    return this.posicao;
   }
   // Correção manual: o que já foi ouvido nesta frase deixa de valer.
   irPara(posicao) {
