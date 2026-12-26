@@ -17,16 +17,19 @@ export function linhaDeAcordes(linha) {
 // Devolve { nome, resto, acordes } quando a linha é um cabeçalho, ou null.
 function lerSecao(linha) {
   const t = linha.trim();
-  if (!t.replace(VEZES, '').trim()) return { nome: t, resto: '', acordes: false };
+  const semVezes = t.replace(VEZES, '').trim();
+  if (!semVezes) return { nome: t, resto: '', acordes: false };
   const info = t.match(/^(tom|afina[çc][ãa]o)\s*:\s*(.*)$/i);
   if (info) return { nome: `${info[1]}:`, resto: info[2], acordes: /^tom/i.test(info[1]) && linhaDeAcordes(info[2]) };
-  if (/^(?:capotraste|capo\s*:)/i.test(t) || SO_CABECALHO.test(t)) return { nome: t, resto: '', acordes: false };
-  const m = t.match(/^\[([^\]]+)\]\s*(.*)$/) ?? t.match(COM_NOME)?.filter((_, i) => i !== 2);
+  if (/^(?:capotraste|capo\s*:)/i.test(t) || SO_CABECALHO.test(semVezes)) return { nome: t, resto: '', acordes: false };
+  const colchete = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+  const m = colchete ?? t.match(COM_NOME);
   if (!m) return null;
-  const [, nome, resto] = m;
+  const nome = m[1], resto = colchete ? m[2] : m[3];
+  if (!resto.replace(VEZES, '').trim()) return { nome, resto, acordes: false };
   const acordes = linhaDeAcordes(resto);
-  const marcado = t.startsWith('[') || /^[^:]+:/.test(t);
-  if (!resto || acordes || (marcado && INSTRUMENTAL.test(nome))) return { nome, resto, acordes };
+  const marcado = colchete || m[2] === ':';
+  if (acordes || (marcado && INSTRUMENTAL.test(nome))) return { nome, resto, acordes };
   return marcado ? { nome, resto: '', acordes: false, letra: resto } : null;
 }
 

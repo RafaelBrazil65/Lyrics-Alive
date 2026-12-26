@@ -115,3 +115,14 @@ test('tom inválido e notas raras', async () => {
   assert.equal(transpor('Cb', 1), 'C');
   assert.equal(transpor('E#', 1), 'F#');
 });
+test('repetições e dois-pontos no meio do verso', () => {
+  const r = lerCifra(`Refrão (2x)
+Refrão 2x
+[Refrão] (2x)
+Refrão: (2x)
+Solo sagrado: aqui eu nasci
+Final de tarde: o sol se vai
+Parte do céu: azul`);
+  assert.deepEqual(r.linhas.map((l) => l.tipo), ['secao', 'secao', 'secao', 'secao', 'letra', 'letra', 'letra']);
+  assert.equal(r.palavras[0].norma, 'solo');
+});

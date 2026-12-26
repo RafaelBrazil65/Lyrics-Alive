@@ -2,7 +2,7 @@
 // O nome do arquivo muda junto com o modelo, porque o navegador guarda a extração pelo endereço.
 const URL_MODELO = new URL('modelo/pt-small-0.3.tar.gz', document.baseURI).href;
 const CACHE_MODELO = 'cifra-viva-modelo-1';
-let download, modelo;
+let download, modelo, falhas = 0;
 const ouvintes = new Set();
 const avisar = (p) => ouvintes.forEach((f) => f(p));
 
@@ -35,12 +35,14 @@ export async function baixarVoz(aoProgredir) {
 function iniciarModelo() {
   const m = new Vosk.Model(URL_MODELO);
   return new Promise((certo, errado) => {
-    m.on('load', (e) => (e.result ? certo(m) : errado(new Error('O modelo de voz não carregou.'))));
+    m.on('load', (e) => (e.result ? (falhas = 0, certo(m)) : errado(new Error('O modelo de voz não carregou.'))));
     m.on('error', (e) => errado(new Error(e.error)));
     m.worker.onerror = () => errado(new Error('O motor de voz falhou.'));
   }).catch(async (e) => {
-    // Arquivo danificado: apaga tudo para a próxima tentativa baixar de novo.
     m.worker.terminate();
+    // Pode ser passageiro, como falta de memória. Na segunda falha, apaga tudo para baixar de novo.
+    if (++falhas < 2) throw e;
+    falhas = 0;
     await caches.delete(CACHE_MODELO);
     await new Promise((r) => {
       const d = indexedDB.deleteDatabase('/vosk');
@@ -59,7 +61,7 @@ function carregar(aoProgredir) {
   return modelo;
 }
 
-export async function escutar({ vocabulario, aoProgredir, aoOuvir, aoVolume, aoInterromper }) {
+export async function escutar({ vocabulario, aoProgredir, aoOuvir, aoVolume, aoInterromper, sinal }) {
   // Contexto e microfone são pedidos logo no toque, como o iPhone exige.
   const contexto = new AudioContext();
   let fluxo, rec, no, fechado = false;
@@ -71,12 +73,15 @@ export async function escutar({ vocabulario, aoProgredir, aoOuvir, aoVolume, aoI
     rec?.remove();
     if (contexto.state !== 'closed') contexto.close();
   };
+  sinal.addEventListener('abort', parar);
   try {
     contexto.resume();
     fluxo = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true },
     });
+    if (fechado) { fluxo.getTracks().forEach((t) => t.stop()); return; }
     const m = await carregar(aoProgredir);
+    if (fechado) return;
     rec = new m.KaldiRecognizer(contexto.sampleRate, JSON.stringify([...vocabulario, '[unk]']));
     rec.on('partialresult', (e) => aoOuvir(e.result.partial, false));
     rec.on('result', (e) => aoOuvir(e.result.text, true));
@@ -92,9 +97,12 @@ export async function escutar({ vocabulario, aoProgredir, aoOuvir, aoVolume, aoI
     no.connect(contexto.destination);
     // Ligação, bloqueio de tela ou outro aplicativo podem tomar o microfone.
     const cair = () => { if (!fechado) aoInterromper(); };
-    fluxo.getAudioTracks()[0].onended = cair;
+    const trilha = fluxo.getAudioTracks()[0];
+    trilha.onended = cair;
+    await Promise.race([contexto.resume(), new Promise((r) => setTimeout(r, 1500))]);
+    if (fechado) return;
+    if (contexto.state !== 'running' || trilha.readyState !== 'live') throw new Error('O microfone foi interrompido.');
     contexto.onstatechange = () => { if (contexto.state !== 'running') cair(); };
-    return parar;
   } catch (e) {
     parar();
     throw e;

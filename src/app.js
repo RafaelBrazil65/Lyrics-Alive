@@ -30,19 +30,24 @@ Esperando a manhã clarear` };
 
 const musicaValida = (m) => m && typeof m.id === 'string' && typeof m.titulo === 'string' && typeof m.texto === 'string';
 const limpar = (m) => ({ id: m.id, titulo: m.titulo, artista: String(m.artista ?? ''), texto: m.texto, tom: tomValido(m.tom) });
+let danificada = null;
 function carregarMusicas() {
+  let boas = [];
   const bruto = localStorage.getItem(CHAVE);
   if (bruto === null) return [EXEMPLO];
   try {
     const lista = JSON.parse(bruto);
-    if (Array.isArray(lista) && lista.every(musicaValida)) return lista.map(limpar);
+    if (Array.isArray(lista)) boas = lista.filter(musicaValida).map(limpar);
+    if (boas.length === lista.length) return boas;
   } catch { /* tratado abaixo */ }
-  localStorage.setItem(`${CHAVE}-danificada`, bruto);
-  return [EXEMPLO];
+  danificada = bruto;
+  try { localStorage.setItem(`${CHAVE}-danificada`, bruto); } catch { /* sem espaço */ }
+  return boas.length ? boas : [EXEMPLO];
 }
 let musicas = carregarMusicas();
 let atual, palavras, elementos, acomp, parar, trava, tentativa = 0, seguindo = true;
 let marcada = -1, recuos = 0;
+let toque = null; // posição do seguidor logo após um toque; silêncio não pode mover a marca
 let tamanho = Number(localStorage.getItem('cifra-viva-tamanho')) || 22;
 // Só troca a lista em memória depois de conseguir gravar.
 function gravar(lista) {
@@ -116,7 +121,7 @@ function desenhar() {
       });
       pendentes = null;
       const primeira = palavras.findIndex((p) => p.linha === n);
-      if (primeira >= 0) div.onclick = () => { if (getSelection()?.toString()) return; acomp.irPara(primeira - 1); seguir(true); marcar(primeira); };
+      if (primeira >= 0) div.onclick = () => { if (getSelection()?.toString()) return; acomp.irPara(primeira - 1); seguir(true); marcar(primeira); toque = primeira - 1; };
     } else if (l.tipo === 'acordes') {
       div.classList.add('solto');
       div.append(...acordes(l.texto).map((a) => criar('span', 'ac', a.t)));
@@ -159,6 +164,7 @@ function abrir(m) {
   desenhar();
   marcada = -1;
   recuos = 0;
+  toque = null;
   travar();
   acomp = new Acompanhante(palavras);
   seguir(true);
@@ -185,16 +191,20 @@ function silenciar() {
 }
 async function cantar() {
   if ($('ouvir').textContent !== 'Cantar') { silenciar(); $('aviso').textContent = 'Pausado.'; return; }
-  const minha = ++tentativa;
+  const minha = ++tentativa, controle = new AbortController();
+  parar = () => controle.abort();
   $('ouvir').textContent = 'Parar';
   $('aviso').textContent = 'Preparando a voz…';
   try {
-    const fechar = await escutar({
+    await escutar({
+      sinal: controle.signal,
       vocabulario: [...new Set(palavras.map((p) => p.falada).filter((p) => /^\p{L}+$/u.test(p)))],
       aoProgredir: (p) => { if (minha === tentativa) $('aviso').textContent = p === null ? 'Carregando a voz…' : `Baixando a voz, só na primeira vez: ${p}%`; },
       aoOuvir: (t, fim) => {
         if (minha !== tentativa) return;
         const p = fim ? acomp.final(t) : acomp.parcial(t);
+        if (p === toque) return;
+        toque = null;
         // Um recuo só vale depois de se manter: o parcial costuma se corrigir sozinho.
         if (p > marcada || (p < marcada && p >= 0 && (fim || ++recuos >= 8))) marcar(p);
         else if (p === marcada) recuos = 0;
@@ -206,8 +216,7 @@ async function cantar() {
       },
       aoVolume: (v) => { if (minha === tentativa) $('ouvir').style.setProperty('--vol', v); },
     });
-    if (minha !== tentativa) return fechar();
-    parar = fechar;
+    if (minha !== tentativa) return;
     $('aviso').textContent = 'Ouvindo. Pode cantar.';
   } catch (e) {
     if (minha !== tentativa) return;
@@ -244,12 +253,13 @@ $('excluir').onclick = (ev) => {
   if (gravar(musicas.filter((m) => m.id !== atual.id))) listar();
   else $('erro').textContent = 'Não foi possível excluir agora.';
 };
-$('exportar').onclick = () => {
+function salvarArquivo(texto, nome) {
   const a = criar('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(musicas)], { type: 'application/json' }));
-  a.download = 'cifra-viva.json';
+  a.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
+  a.download = nome;
   a.click();
-};
+}
+$('exportar').onclick = () => salvarArquivo(JSON.stringify(musicas), 'cifra-viva.json');
 $('importar').onclick = () => $('arquivo').click();
 let aRestaurar = null;
 function restaurar() {
@@ -281,7 +291,7 @@ $('ouvir').onclick = cantar;
 $('retomar').onclick = () => { seguir(true); rolar(); };
 const letra = (d) => {
   tamanho = Math.min(44, Math.max(14, tamanho + d));
-  localStorage.setItem('cifra-viva-tamanho', tamanho);
+  try { localStorage.setItem('cifra-viva-tamanho', tamanho); } catch { /* vale só agora */ }
   document.documentElement.style.setProperty('--t', `${tamanho}px`);
   if (seguindo) { alvo = null; rolar(); }
 };
@@ -307,12 +317,12 @@ document.addEventListener('visibilitychange', () => {
 async function prepararVoz() {
   try {
     if (await vozGuardada()) return;
-    await baixarVoz((p) => { $('estado').textContent = `Baixando a voz para uso sem internet: ${p}%`; });
-    $('estado').textContent = 'Pronto para usar sem internet.';
+    await baixarVoz((p) => { $('download').textContent = `Baixando a voz para uso sem internet: ${p}%`; });
+    $('download').textContent = 'Pronto para usar sem internet.';
   } catch {
     const b = criar('button', '', 'Tentar de novo');
     b.onclick = prepararVoz;
-    $('estado').replaceChildren('A voz ainda não foi baixada. ', b);
+    $('download').replaceChildren('A voz ainda não foi baixada. ', b);
   }
 }
 if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
@@ -324,5 +334,10 @@ if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) 
 
 letra(0);
 listar();
+if (danificada) {
+  const b = criar('button', '', 'Salvar os dados originais');
+  b.onclick = () => salvarArquivo(danificada, 'cifra-viva-danificada.json');
+  $('estado').replaceChildren('Parte das músicas salvas estava danificada e não pôde ser lida. ', b);
+}
 navigator.serviceWorker?.register('sw.js');
 prepararVoz();
