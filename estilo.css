@@ -36,6 +36,10 @@ nav div button{padding:8px 9px}#tom{min-width:1.6em;text-align:center}
 #ouvir{min-width:104px;box-shadow:0 0 0 calc(var(--vol,0)*10px) #ff9b5455}
 #aviso{grid-column:1/-1;margin:0;text-align:center;font-size:14px;color:var(--fraco)}#aviso:empty{display:none}
 #retomar{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:calc(110px + env(safe-area-inset-bottom));background:var(--vivo);color:#1a1600;font-weight:700;white-space:nowrap}
-#download,#estado,#instalar{color:var(--fraco);font-size:15px;margin:12px 0}#download:empty,#estado:empty,#erro:empty{display:none}
+#download,#estado,#rascunho,#instalar{color:var(--fraco);font-size:15px;margin:12px 0}#download:empty,#rascunho:empty,#estado:empty,#erro:empty{display:none}
 #erro{color:var(--vivo)}
 @media(max-height:450px){#palco header{padding-block:2px}nav{padding-block:4px}#aviso{display:none}}
+.botao{display:inline-block;margin-top:12px;padding:11px 14px;border-radius:12px;background:var(--sup);color:var(--ink);text-decoration:none}
+details{margin:12px 0;color:var(--fraco)}summary{cursor:pointer;padding:8px 0}ol{margin:4px 0;padding-left:22px}
+#colar{margin-bottom:12px}#recado{margin:0 0 12px;color:var(--acorde)}#recado:empty{display:none}
+.pendente{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.pendente button{flex:none}

@@ -1,4 +1,5 @@
 import { lerCifra } from './cifra.js';
+import { extrairCifra, importar } from './importar.js';
 import { Acompanhante } from './seguidor.js';
 import { tomValido, transpor } from './tom.js';
 import { baixarVoz, escutar, vozGuardada } from './voz.js';
@@ -68,6 +69,7 @@ const mostrar = (id) => { for (const t of ['lista', 'editor', 'palco']) $(t).hid
 
 function listar() {
   mostrar('lista');
+  oferecerRascunhos();
   const q = $('busca').value.toLowerCase();
   const itens = musicas.filter((m) => `${m.titulo} ${m.artista}`.toLowerCase().includes(q))
     .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
@@ -81,15 +83,21 @@ function listar() {
   if (!itens.length) $('musicas').append(criar('li', 'vazio', q ? 'Nenhuma música encontrada.' : 'Toque em Nova música para colar sua primeira cifra.'));
 }
 
-function editar(m) {
+let edicao = '';
+function editar(m, chave = m?.id ?? `nova-${Date.now()}`) {
   atual = m;
+  edicao = chave;
   $('titulo').value = m?.titulo ?? '';
   $('artista').value = m?.artista ?? '';
   $('texto').value = m?.texto ?? '';
   $('excluir').hidden = !m;
   $('excluir').textContent = 'Excluir música';
   $('erro').textContent = '';
+  $('recado').textContent = '';
+  $('colar').textContent = 'Colar cifra';
   $('cancelar').textContent = 'Cancelar';
+  const pendente = m && lerRascunhos()[chave];
+  if (pendente) { preencher(pendente); $('recado').textContent = 'Recuperei sua edição não salva.'; }
   mostrar('editor');
 }
 
@@ -228,12 +236,91 @@ async function cantar() {
   }
 }
 
-$('busca').oninput = listar;
+const endereco = () => {
+  const q = $('busca').value.trim();
+  $('site').href = `https://www.cifraclub.com.br/${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+};
+$('busca').oninput = () => { listar(); endereco(); };
+function preencherCifra({ texto, retiradas }, completo, recado) {
+  $('texto').value = texto;
+  $('recado').textContent = recado;
+  if (!retiradas) return;
+  const b = criar('button', '', 'Usar texto completo');
+  b.type = 'button';
+  b.onclick = () => { $('texto').value = completo; $('recado').textContent = 'Texto completo restaurado.'; guardarRascunho(); };
+  $('recado').append(` Retirei ${retiradas} linha(s) do site. `, b);
+}
+$('colar').onclick = async (ev) => {
+  const b = ev.currentTarget;
+  if ($('texto').value.trim() && b.textContent === 'Colar cifra') { b.textContent = 'Substituir a cifra atual?'; return; }
+  b.textContent = 'Colar cifra';
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.trim()) { $('recado').textContent = 'Não há texto copiado.'; return; }
+    preencherCifra(extrairCifra(t), t, 'Cifra colada. Confira antes de salvar.');
+    guardarRascunho();
+  } catch { $('recado').textContent = 'Segure o dedo no campo Cifra e toque em Colar.'; }
+};
+
+// O que foi digitado e não salvo sobrevive a recarga, a fechamento e a novos compartilhamentos.
+// Cada edição tem o próprio rascunho, para uma nunca apagar a outra.
+const RASCUNHOS = 'cifra-viva-rascunhos';
+function lerRascunhos() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RASCUNHOS));
+    return Object.fromEntries(Object.entries(r ?? {}).filter(([, v]) => v && ['titulo', 'artista', 'texto'].every((c) => typeof v[c] === 'string')));
+  } catch { return {}; }
+}
+function gravarRascunhos(r) {
+  try { localStorage.setItem(RASCUNHOS, JSON.stringify(r)); } catch { /* sem espaço */ }
+}
+const preencher = (r) => { for (const c of ['titulo', 'artista', 'texto']) $(c).value = r[c]; };
+function guardarRascunho() {
+  gravarRascunhos({ ...lerRascunhos(), [edicao]: { titulo: $('titulo').value, artista: $('artista').value, texto: $('texto').value } });
+}
+$('editor').addEventListener('input', guardarRascunho);
+function encerrarEdicao() {
+  const { [edicao]: _, ...resto } = lerRascunhos();
+  gravarRascunhos(resto);
+  if (edicao.startsWith('recebida-')) caches.open(RECEBIDO).then((c) => c.delete('recebido')).catch(() => {});
+}
+function oferecerRascunhos() {
+  $('rascunho').replaceChildren(...Object.entries(lerRascunhos()).map(([chave, r]) => {
+    const p = criar('span', 'pendente', `Edição não salva: ${r.titulo || 'sem nome'} `), b = criar('button', '', 'Recuperar');
+    b.onclick = () => {
+      const m = musicas.find((x) => x.id === chave);
+      editar(m ?? null, chave);
+      preencher(r);
+    };
+    p.append(b);
+    return p;
+  }));
+}
+
+// Abre no editor o que chegou pelo Compartilhar do Android. Só é apagado ao salvar ou descartar.
+const RECEBIDO = 'cifra-viva-recebido';
+async function receber() {
+  try {
+    const r = await (await caches.open(RECEBIDO)).match('recebido');
+    if (!r) return;
+    const dados = await r.json();
+    const m = importar(dados);
+    silenciar();
+    destravar();
+    editar(null, `recebida-${dados.chegada}`);
+    const corrigida = lerRascunhos()[edicao];
+    preencherCifra(m, m.completo, m.texto ? 'Cifra recebida. Confira e toque em Salvar.'
+      : 'Só veio o endereço. No site, segure o dedo sobre a cifra, toque em Selecionar tudo e depois em Compartilhar.');
+    preencher(corrigida ?? m);
+    guardarRascunho();
+  } catch (e) { console.error(e); }
+}
 $('nova').onclick = () => editar(null);
 $('cancelar').onclick = (ev) => {
   const mudou = $('titulo').value !== (atual?.titulo ?? '') || $('artista').value !== (atual?.artista ?? '')
     || $('texto').value !== (atual?.texto ?? '').replace(/\r\n?/g, '\n');
   if (mudou && ev.target.textContent === 'Cancelar') { ev.target.textContent = 'Descartar alterações?'; return; }
+  encerrarEdicao();
   if (atual) abrir(atual); else listar();
 };
 $('editor').onsubmit = (ev) => {
@@ -246,11 +333,12 @@ $('editor').onsubmit = (ev) => {
     return;
   }
   navigator.storage?.persist?.();
+  encerrarEdicao();
   abrir(m);
 };
 $('excluir').onclick = (ev) => {
   if (ev.target.textContent === 'Excluir música') { ev.target.textContent = 'Toque de novo para confirmar'; return; }
-  if (gravar(musicas.filter((m) => m.id !== atual.id))) listar();
+  if (gravar(musicas.filter((m) => m.id !== atual.id))) { encerrarEdicao(); listar(); }
   else $('erro').textContent = 'Não foi possível excluir agora.';
 };
 function salvarArquivo(texto, nome) {
@@ -340,4 +428,5 @@ if (danificada) {
   $('estado').replaceChildren('Parte das músicas salvas estava danificada e não pôde ser lida. ', b);
 }
 navigator.serviceWorker?.register('sw.js');
+receber();
 prepararVoz();

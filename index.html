@@ -14,6 +14,14 @@
 <main id="lista">
   <header><h1>Cifra Viva</h1><button id="nova" class="forte">Nova música</button></header>
   <input id="busca" type="search" placeholder="Buscar música ou artista" aria-label="Buscar">
+  <a id="site" class="botao" target="_blank" rel="noopener" href="https://www.cifraclub.com.br/">Buscar no Cifra Club</a>
+  <details><summary>Como trazer uma cifra do site</summary><ol>
+    <li>Abra a música no Cifra Club, pelo Chrome.</li>
+    <li>Segure o dedo sobre a cifra e toque em <b>Selecionar tudo</b>.</li>
+    <li>Toque em <b>Compartilhar</b> e escolha <b>Cifra Viva</b>.</li>
+    <li>Confira e toque em <b>Salvar</b>.</li>
+  </ol><p>Se o Cifra Viva não aparecer, copie o texto e use Nova música e Colar cifra.</p></details>
+  <p id="rascunho" role="status"></p>
   <p id="download" role="status"></p>
   <p id="estado" role="status"></p>
   <ul id="musicas"></ul>
@@ -22,6 +30,8 @@
 </main>
 <form id="editor" hidden>
   <header><button type="button" id="cancelar">Cancelar</button><button class="forte">Salvar</button></header>
+  <button type="button" id="colar">Colar cifra</button>
+  <p id="recado" role="status"></p>
   <label>Música<input id="titulo" required autocomplete="off"></label>
   <label>Artista<input id="artista" autocomplete="off"></label>
   <label>Cifra<textarea id="texto" required spellcheck="false" autocapitalize="off" placeholder="Cole aqui a cifra completa, com os acordes acima da letra"></textarea></label>

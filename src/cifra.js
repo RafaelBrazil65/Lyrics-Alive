@@ -1,6 +1,6 @@
 // Lê uma cifra colada e separa acordes, seções e letra.
 const ACORDE = /^\(?(?:[A-G][#b]?(?:min|maj|m|M|dim|aug|sus|add|º|°|\+|-|\d|[#b]\d|\(|\)|\/\d|,)*(?:\/[A-G][#b]?)?|N\.?C\.?)\)?$/;
-const VEZES = /\(?\s*\b\d+\s*(?:x|vez(?:es)?)(?![\p{L}])\s*\)?/giu;
+const VEZES = /\(?\s{0,3}\b\d+\s{0,3}(?:x|vez(?:es)?)(?![\p{L}])\s*\)?/giu;
 const NOMES = 'intro(?:dução)?|solo|refrão|refrao|pré-refrão|pre-refrao|final|ponte|verso|estrofe|parte|dedilhado|interlúdio|interludio|riff|base|passagem|tab|coro';
 const SO_CABECALHO = new RegExp(`^(?:${NOMES}|(?:primeira|segunda|terceira) parte)(?:\\s+(?:\\d+|[a-d]|final|de \\d+))*\\s*:?$`, 'iu');
 const COM_NOME = new RegExp(`^((?:${NOMES})(?:\\s+(?:\\d+|[a-d]))?)\\s*(:|\\s)\\s*(.+)$`, 'iu');

@@ -126,3 +126,53 @@ Parte do céu: azul`);
   assert.deepEqual(r.linhas.map((l) => l.tipo), ['secao', 'secao', 'secao', 'secao', 'letra', 'letra', 'letra']);
   assert.equal(r.palavras[0].norma, 'solo');
 });
+test('importa do site e descarta menus e rodapé', async () => {
+  const { importar } = await import('../src/importar.js');
+  const pagina = `Entrar\nMais acessadas\nLampião na varanda\nTrio Inventado\nExibições 1.234\n\nTom: G\n${CIFRA}\n\nComentários\nMuito boa essa música\n${'Outra linha do site\n'.repeat(20)}G\nD\nTermos de uso`;
+  const m = importar({ titulo: 'Lampião na varanda - Trio Inventado - Cifra Club', texto: `"${pagina}"\n https://www.cifraclub.com.br/trio-inventado/lampiao-na-varanda/` });
+  assert.equal(m.titulo, 'Lampião na varanda');
+  assert.equal(m.artista, 'Trio Inventado');
+  assert.equal(m.texto, `Tom: G\n${CIFRA}`);
+  assert.ok(m.retiradas > 20 && m.completo.includes('Entrar'));
+});
+test('só o endereço preenche os nomes', async () => {
+  const { importar } = await import('../src/importar.js');
+  assert.deepEqual(importar({ texto: 'https://www.cifraclub.com.br/trio-inventado/lampiao-na-varanda/' }),
+    { titulo: 'Lampiao Na Varanda', artista: 'Trio Inventado', texto: '', retiradas: 0, completo: '' });
+});
+test('importação nunca perde versos', async () => {
+  const { extrairCifra } = await import('../src/importar.js');
+  const v = (n, p) => Array.from({ length: n }, (_, i) => `Canto o verso ${p} numero ${i}`);
+  const bloco = (p) => v(3, p).flatMap((l) => ['G     D', l]);
+  const casos = {
+    fimSemAcordes: [...bloco('a'), '', ...v(4, 'b'), '', ...v(4, 'c')],
+    meioLongo: [...bloco('a'), '', ...v(16, 'b'), '', ...bloco('c')],
+    inicioCantado: [...v(4, 'a'), ...bloco('b')],
+    tablaturaAntes: ['E|--0--|', 'B|--1--|', 'G|--0--|', ...v(16, 'a'), ...bloco('b')],
+    semAcordes: v(5, 'a'),
+    comRefrao: ['[Refrão] Canto o verso z numero 1', ...bloco('a')],
+  };
+  for (const [nome, linhas] of Object.entries(casos)) {
+    assert.equal(extrairCifra(linhas.join('\n')).texto, linhas.join('\n'), nome);
+    const dobrado = extrairCifra(linhas.join('\n\n')).texto.split('\n').filter(Boolean);
+    assert.deepEqual(dobrado, linhas.filter(Boolean), `${nome} com linhas em branco`);
+  }
+});
+test('nomes compostos e texto enorme', async () => {
+  const { importar } = await import('../src/importar.js');
+  const m = importar({ titulo: 'Lua - Ao Vivo - Trio Inventado - Cifra Club' });
+  assert.deepEqual([m.titulo, m.artista], ['Lua - Ao Vivo', 'Trio Inventado']);
+  const t = performance.now();
+  importar({ texto: `a${' '.repeat(100000)}b` });
+  assert.ok(performance.now() - t < 500);
+});
+test('marcadores do site no meio da música não cortam versos', async () => {
+  const { extrairCifra } = await import('../src/importar.js');
+  const a = 'G     D\nCanto o primeiro verso\nG     D\nCanto o segundo verso', b = a.replaceAll('Canto', 'Toco');
+  for (const meio of ['Tom: A', 'Composição de estrelas no céu', 'Comentários']) {
+    const t = `${a}\n${meio}\n${b}`;
+    assert.equal(extrairCifra(t).texto, t, meio);
+  }
+  assert.ok(extrairCifra(`Menu\nA\nAcordes\n${a}`).texto.endsWith(a));
+  assert.equal(extrairCifra(`Tom: G\n${a}\nAcordes\nG\nD\nComentários\nE\nQue linda`).texto, `Tom: G\n${a}`);
+});
