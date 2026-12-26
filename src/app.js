@@ -1,5 +1,6 @@
 import { lerCifra } from './cifra.js';
 import { extrairCifra, importar } from './importar.js';
+import { Diagnostico, idioma } from './diagnostico.js';
 import { Acompanhante } from './seguidor.js';
 import { tomValido, transpor } from './tom.js';
 import { baixarVoz, escutar, vozGuardada } from './voz.js';
@@ -46,6 +47,7 @@ function carregarMusicas() {
   return boas.length ? boas : [EXEMPLO];
 }
 let musicas = carregarMusicas();
+let diag = null, linhasLidas = [];
 let atual, palavras, elementos, acomp, parar, trava, tentativa = 0, seguindo = true;
 let marcada = -1, recuos = 0;
 let toque = null; // posição do seguidor logo após um toque; silêncio não pode mover a marca
@@ -104,6 +106,7 @@ function editar(m, chave = m?.id ?? `nova-${Date.now()}`) {
 function desenhar() {
   const { linhas, palavras: ps } = lerCifra(atual.texto);
   palavras = ps;
+  linhasLidas = linhas;
   elementos = [];
   const folha = $('folha');
   folha.replaceChildren();
@@ -176,7 +179,12 @@ function abrir(m) {
   travar();
   acomp = new Acompanhante(palavras);
   seguir(true);
-  $('aviso').textContent = 'Toque em um verso para começar dele.';
+  diag = null;
+  $('ouvido').textContent = '';
+  $('diagnostico').hidden = true;
+  $('aviso').textContent = idioma(palavras) === 'ingles'
+    ? 'Esta letra parece estar em inglês. Por enquanto, a voz só entende português.'
+    : 'Toque em um verso para começar dele.';
 }
 
 // A tela fica acesa enquanto a música está aberta, com ou sem a voz ligada.
@@ -194,6 +202,8 @@ function silenciar() {
   parar?.();
   parar = undefined;
   acomp?.encerrar();
+  $('ouvido').textContent = '';
+  $('diagnostico').hidden = !diag;
   $('ouvir').textContent = 'Cantar';
   $('ouvir').style.setProperty('--vol', 0);
 }
@@ -203,6 +213,9 @@ async function cantar() {
   parar = () => controle.abort();
   $('ouvir').textContent = 'Parar';
   $('aviso').textContent = 'Preparando a voz…';
+  $('diagnostico').hidden = true;
+  $('diagnostico').textContent = 'Copiar diagnóstico';
+  diag = new Diagnostico(atual, linhasLidas, palavras);
   try {
     await escutar({
       sinal: controle.signal,
@@ -211,6 +224,9 @@ async function cantar() {
       aoOuvir: (t, fim) => {
         if (minha !== tentativa) return;
         const p = fim ? acomp.final(t) : acomp.parcial(t);
+        const limpo = t.replaceAll('[unk]', '…').trim();
+        if (limpo) $('ouvido').textContent = `\u200e${limpo.split(/\s+/).slice(-8).join(' ')}\u200e`;
+        if (fim) diag.frase(limpo, p);
         if (p === toque) return;
         toque = null;
         // Um recuo só vale depois de se manter: o parcial costuma se corrigir sozinho.
@@ -222,7 +238,7 @@ async function cantar() {
         silenciar();
         $('aviso').textContent = 'O microfone foi interrompido. Toque em Cantar para continuar.';
       },
-      aoVolume: (v) => { if (minha === tentativa) $('ouvir').style.setProperty('--vol', v); },
+      aoVolume: (v) => { if (minha === tentativa) { diag.volume(v); $('ouvir').style.setProperty('--vol', v); } },
     });
     if (minha !== tentativa) return;
     $('aviso').textContent = 'Ouvindo. Pode cantar.';
@@ -376,6 +392,12 @@ $('arquivo').onchange = async (ev) => {
 $('voltar').onclick = () => { silenciar(); destravar(); atual = undefined; listar(); };
 $('editar').onclick = () => { silenciar(); destravar(); editar(atual); };
 $('ouvir').onclick = cantar;
+$('diagnostico').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(diag.texto(`${parar ? 'ouvindo' : 'parado'}; ${navigator.userAgent}`));
+    $('diagnostico').textContent = 'Copiado. Cole na conversa com o Claude.';
+  } catch { $('diagnostico').textContent = 'Não foi possível copiar.'; }
+};
 $('retomar').onclick = () => { seguir(true); rolar(); };
 const letra = (d) => {
   tamanho = Math.min(44, Math.max(14, tamanho + d));

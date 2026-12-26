@@ -176,3 +176,13 @@ test('marcadores do site no meio da música não cortam versos', async () => {
   assert.ok(extrairCifra(`Menu\nA\nAcordes\n${a}`).texto.endsWith(a));
   assert.equal(extrairCifra(`Tom: G\n${a}\nAcordes\nG\nD\nComentários\nE\nQue linda`).texto, `Tom: G\n${a}`);
 });
+test('avisa letra em inglês e gera diagnóstico', async () => {
+  const { idioma, Diagnostico } = await import('../src/diagnostico.js');
+  const en = lerCifra('I walk with you and the river\nWhen you call me I know my way\nAll the love that you gave to me');
+  assert.equal(idioma(en.palavras), 'ingles');
+  assert.equal(idioma(palavras), 'portugues');
+  const d = new Diagnostico({ titulo: 'X' }, linhas, palavras);
+  assert.match(d.texto(''), /nada reconhecido/);
+  d.frase('acendi o lampião', 2);
+  assert.match(d.texto(''), /\[2\] acendi o lampião/);
+});
